@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17251d">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <title>Hearth &amp; Hollow — A Medieval Survival Tale</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f3ead4;
+      --muted: #c6b99b;
+      --gold: #e8c77d;
+      --panel: rgba(25, 34, 27, .88);
+      --line: rgba(236, 218, 173, .25);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #19251d; }
+    body { font-family: Georgia, "Times New Roman", serif; color: var(--ink); }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    #game { position: relative; width: 100%; height: 100%; isolation: isolate; background: #354c32; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .topbar {
+      position: absolute; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: 50%;
+      transform: translateX(-50%); display: flex; align-items: center; gap: 20px;
+      width: min(940px, calc(100% - 24px)); padding: 11px 17px;
+      border: 1px solid var(--line); border-radius: 13px;
+      background: linear-gradient(110deg, rgba(28,38,30,.94), rgba(36,40,30,.86));
+      box-shadow: 0 8px 26px #0b130d77; backdrop-filter: blur(7px);
+    }
+    .brand { min-width: 190px; }
+    .brand strong { display: block; color: var(--gold); font-size: 19px; letter-spacing: .04em; }
+    .brand small { display: block; margin-top: 2px; color: var(--muted); font: 10px/1.2 system-ui,sans-serif; letter-spacing: .16em; text-transform: uppercase; }
+    .meters { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(100px, 1fr)); gap: 8px 15px; }
+    .meter { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 8px; font: 10px system-ui,sans-serif; color: #ddd1b6; }
+    .meter b { font-weight: 600; letter-spacing: .1em; }
+    .track { height: 7px; border: 1px solid #e9dcb455; border-radius: 6px; background: #101914; overflow: hidden; }
+    .fill { height: 100%; width: 100%; transition: width .3s; border-radius: inherit; background: linear-gradient(90deg,#9c4939,#e39a68); }
+    #hunger-fill { background: linear-gradient(90deg,#987137,#e5c777); }
+    #time-chip { min-width: 105px; text-align: right; color: var(--gold); font-size: 14px; }
+    #time-chip small { display: block; margin-top: 2px; color: var(--muted); font: 10px system-ui,sans-serif; }
+    .side-panel {
+      position: absolute; z-index: 2; top: 104px; left: max(14px, calc((100% - 940px)/2));
+      width: 188px; padding: 14px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--panel); box-shadow: 0 8px 24px #0b130d66; backdrop-filter: blur(6px);
+    }
+    .panel-heading { display: flex; justify-content: space-between; align-items: baseline; color: var(--gold); font-size: 14px; }
+    .panel-heading small { color: var(--muted); font: 10px system-ui,sans-serif; }
+    #inventory { margin-top: 10px; display: grid; gap: 6px; font: 12px system-ui,sans-serif; }
+    .item { display: flex; justify-content: space-between; gap: 8px; color: #e4dcc7; }
+    .item span:last-child { color: var(--gold); }
+    .hint { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); color: #c8bea5; font: 10px/1.55 system-ui,sans-serif; }
+    #toast {
+      position: absolute; z-index: 3; left: 50%; bottom: max(117px, calc(env(safe-area-inset-bottom) + 108px));
+      transform: translate(-50%, 12px); opacity: 0; transition: .25s ease; pointer-events: none;
+      max-width: min(520px, calc(100% - 30px)); padding: 11px 17px; border: 1px solid #e3c98066;
+      border-radius: 9px; background: rgba(27,35,28,.94); color: #f6e8c7; text-align: center;
+      font: 13px/1.45 system-ui,sans-serif; box-shadow: 0 7px 20px #0006;
+    }
+    #toast.show { transform: translate(-50%,0); opacity: 1; }
+    .controls {
+      position: absolute; z-index: 2; right: max(18px, calc((100% - 940px)/2)); bottom: max(18px, env(safe-area-inset-bottom));
+      display: flex; align-items: end; gap: 9px;
+    }
+    .action {
+      min-width: 66px; height: 53px; padding: 5px 10px; border: 1px solid #e7d19b77; border-radius: 12px;
+      background: linear-gradient(#3f4a35ee,#202c24ee); box-shadow: 0 5px 14px #06100b88;
+      color: #f0dfb8; font: 11px system-ui,sans-serif; touch-action: manipulation;
+    }
+    .action strong { display: block; color: var(--gold); font-size: 15px; }
+    .action:active, .action.pressed { transform: translateY(2px); background: #735a36; }
+    .mobile-pad { display: none; position: absolute; z-index: 2; left: max(15px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 130px; height: 130px; }
+    .pad-btn {
+      position: absolute; width: 42px; height: 42px; border: 1px solid #eee0b566; border-radius: 13px;
+      background: #243328d9; color: #f3e5c4; font: 18px system-ui,sans-serif; touch-action: none;
+    }
+    .pad-btn.up { left: 44px; top: 0; } .pad-btn.down { left: 44px; bottom: 0; }
+    .pad-btn.left { left: 0; top: 44px; } .pad-btn.right { right: 0; top: 44px; }
+    .start-screen {
+      position: absolute; z-index: 4; inset: 0; display: grid; place-items: center; padding: 20px;
+      background: linear-gradient(180deg,rgba(13,20,16,.22),rgba(12,18,14,.77));
+      transition: opacity .55s, visibility .55s;
+    }
+    .start-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .intro {
+      width: min(540px, 100%); padding: 36px 36px 31px; border: 1px solid #ebd49866; border-radius: 16px;
+      background: linear-gradient(145deg,rgba(31,40,30,.96),rgba(30,34,27,.95));
+      text-align: center; box-shadow: 0 20px 70px #0008;
+    }
+    .crest { color: var(--gold); font-size: 29px; line-height: 1; }
+    .intro h1 { margin: 14px 0 7px; color: #f1dfb8; font-size: clamp(29px, 7vw, 43px); font-weight: 500; letter-spacing: .03em; }
+    .intro .subtitle { color: #ddbd77; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; }
+    .intro p { max-width: 405px; margin: 20px auto; color: #d6cdb6; font: 14px/1.7 system-ui,sans-serif; }
+    .begin { padding: 12px 25px; border: 1px solid #ffe6a3; border-radius: 8px; background: linear-gradient(#b58c4d,#745b35); box-shadow: 0 5px 15px #0005; color: #fff3d4; font-size: 15px; }
+    .begin:hover { filter: brightness(1.12); }
+    .intro .keys { margin-top: 16px; color: #a9a18b; font: 10px/1.6 system-ui,sans-serif; }
+    @media (max-width: 680px) {
+      .topbar { gap: 10px; padding: 9px 11px; }
+      .brand { min-width: 110px; } .brand strong { font-size: 15px; } .brand small { font-size: 8px; letter-spacing: .1em; }
+      .meters { gap: 6px; grid-template-columns: 1fr; } .meter { grid-template-columns: 45px 1fr; font-size: 9px; }
+      #time-chip { min-width: 53px; font-size: 11px; } #time-chip small { font-size: 8px; }
+      .side-panel { top: 86px; left: 10px; width: 150px; padding: 10px; } .hint { display: none; }
+      .controls { right: 12px; bottom: max(17px, env(safe-area-inset-bottom)); gap: 6px; }
+      .action { min-width: 55px; height: 49px; padding: 4px; font-size: 10px; }
+      .action strong { font-size: 13px; } .mobile-pad { display: block; }
+      #toast { bottom: max(164px, calc(env(safe-area-inset-bottom) + 155px)); }
+      .intro { padding: 29px 21px 24px; }
+    }
+    @media (max-width: 390px) { .brand { min-width: 86px; } .brand small { display: none; } .side-panel { width: 130px; } }
+  </style>
+</head>
+<body>
+<main id="game" aria-label="Hearth and Hollow medieval survival game">
+  <canvas id="world" aria-label="Explore the town and wilderness"></canvas>
+  <header class="topbar">
+    <div class="brand"><strong>Hearth &amp; Hollow</strong><small>A life beyond the walls</small></div>
+    <div class="meters">
+      <div class="meter"><b>HEALTH</b><div class="track"><div class="fill" id="health-fill"></div></div></div>
+      <div class="meter"><b>HUNGER</b><div class="track"><div class="fill" id="hunger-fill"></div></div></div>
+    </div>
+    <div id="time-chip">Morning<small>Day 1 · 06:00</small></div>
+  </header>
+  <aside class="side-panel">
+    <div class="panel-heading">Satchel <small id="coin-count">0 crowns</small></div>
+    <div id="inventory"></div>
+    <div class="hint">WASD / arrows to walk<br>E to speak, enter, gather<br>F to eat · C to cook at hearth<br>Space to wait by the fire</div>
+  </aside>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div class="mobile-pad" aria-label="Movement controls">
+    <button class="pad-btn up" data-key="ArrowUp" aria-label="Move up">▲</button>
+    <button class="pad-btn down" data-key="ArrowDown" aria-label="Move down">▼</button>
+    <button class="pad-btn left" data-key="ArrowLeft" aria-label="Move left">◀</button>
+    <button class="pad-btn right" data-key="ArrowRight" aria-label="Move right">▶</button>
+  </div>
+  <div class="controls">
+    <button class="action" id="eat-button"><strong>F</strong>Eat</button>
+    <button class="action" id="cook-button"><strong>C</strong>Cook</button>
+    <button class="action" id="interact-button"><strong>E</strong>Interact</button>
+  </div>
+  <section class="start-screen" id="start-screen">
+    <div class="intro">
+      <div class="crest">✦ ❧ ✦</div>
+      <h1>Hearth &amp; Hollow</h1>
+      <div class="subtitle">A medieval survival tale</div>
+      <p>Beyond the old stone walls, a new life awaits. Gather what the land gives, learn the town's ways, and find your place among its people.</p>
+      <button class="begin" id="begin-button">Begin your journey</button>
+      <div class="keys">Move with WASD or arrow keys · Explore on touch screens with the direction pad</div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("world");
+  const ctx = canvas.getContext("2d");
+  const W = 2200, H = 1700;
+  const keys = new Set();
+  const player = { x: 1100, y: 845, speed: 175, health: 100, hunger: 100, facing: "down", moving: false, inside: null };
+  const bag = { berries: 2, herbs: 0, wood: 0, stone: 0, fish: 0, meals: 0, crowns: 7 };
+  const view = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
+  let started = false, gameTime = 6 * 60, day = 1, elapsed = 0, toastTimer = 0;
+  let lastFrame = performance.now(), interactionCooldown = 0;
+  const rnd = (n) => { const x = Math.sin(n * 127.1 + 31.7) * 43758.5453; return x - Math.floor(x); };
+  const houses = [];
+  const villagers = [
+    { name:"Mara", job:"baker", x:1052,y:889, home:0, speed:42, line:"The rye came in golden this morning. There's a warm loaf waiting if you have a crown." },
+    { name:"Tomas", job:"blacksmith", x:1225,y:735, home:1, speed:34, line:"A good blade is honest company. Bring me iron and I'll make it worth your while." },
+    { name:"Sister Elowen", job:"herbalist", x:992,y:731, home:2, speed:30, line:"The yarrow grows where the sun finds the stream. It mends more than folks know." },
+    { name:"Perrin", job:"farmer", x:855,y:1016, home:3, speed:48, line:"Turn the soil before the rain. That's the secret my mother taught me." },
+    { name:"Ada", job:"weaver", x:1328,y:941, home:4, speed:38, line:"A sturdy cloak can outlast a hard winter. I have one in russet, if you need it." },
+    { name:"Old Bram", job:"watchman", x:1102,y:625, home:5, speed:22, line:"Keep your eyes on the treeline at dusk. Wolves don't respect a town charter." },
+    { name:"Nell", job:"fisher", x:1410,y:1002, home:6, speed:45, line:"The river's high and clear. Best time to catch a silver trout." },
+    { name:"Jory", job:"miller", x:918,y:854, home:7, speed:36, line:"The mill wheel sings when the current's strong. Hear it? That means flour by noon." }
+  ];
+  const resources = [];
+  const trees = [], rocks = [], flowers = [], wildlife = [];
+  const wall = { x: 700, y: 480, w: 800, h: 650, t: 34 };
+  const gates = [{ x:1100,y:480,w:105,h:48,dir:"north" },{ x:1500,y:786,w:50,h:105,dir:"east" },{ x:1100,y:1100,w:105,h:48,dir:"south" },{ x:650,y:786,w:50,h:105,dir:"west" }];
+  const paths = [
+    [1096,450,1104,1210,24],[610,810,1590,810,19],[1098,390,1102,1300,13],
+    [860,620,930,750,9],[1300,610,1214,715,9],[830,990,900,930,8],[1380,1000,1300,940,8]
+  ];
+  const houseData = [
+    [825,555,138,101,"The Golden Loaf","bakery","#ba7655",0],
+    [1214,548,144,105,"Anvil & Oak","smithy","#7b6255",1],
+    [902,672,124,91,"Juniper House","herbalist","#7b9962",2],
+    [788,926,126,94,"Perrin's Farm","farmhouse","#9e8251",3],
+    [1306,890,136,96,"Loom & Linen","weaver","#9c7182",4],
+    [1037,570,123,88,"Northwatch","watch house","#9e9a80",5],
+    [1390,958,116,88,"River's End","fisher cottage","#628b85",6],
+    [865,795,120,88,"Old Mill House","miller","#bd9c5e",7],
+    [1030,805,133,98,"The Hearth Inn","inn","#c18a57",-1],
+    [1190,930,114,83,"The Tallow Pot","chandler","#d0aa61",-1],
+    [1014,960,112,82,"Chapel of St. Rowan","chapel","#ddd0a9",-1],
+    [1283,760,103,78,"The Scriptorium","scribe","#8995a0",-1],
+    [945,550,89,73,"Watchmen's Rest","barracks","#858b6b",-1],
+    [1365,641,84,72,"Alderman's Hall","town hall","#b6a36e",-1]
+  ];
+  for (let i=0;i<houseData.length;i++) {
+    const [x,y,w,h,name,type,roof,vi]=houseData[i];
+    houses.push({x,y,w,h,name,type,roof,vi,door:{x:x+w/2,y:y+h+5},seed:i+1});
+  }
+  for(let i=0;i<110;i++) {
+    const x=45+rnd(i+1)*2110, y=50+rnd(i+77)*1600;
+    if (inTown(x,y) || (x>1690 && y>570 && y<1170)) continue;
+    trees.push({x,y,r:15+rnd(i+143)*13, shade:rnd(i+317), kind:i%5, seed:i});
+  }
+  for(let i=0;i<34;i++) {
+    const x=40+rnd(i+523)*2120,y=70+rnd(i+631)*1550;
+    if(!inTown(x,y)) rocks.push({x,y,r:9+rnd(i+91)*8,seed:i});
+  }
+  for(let i=0;i<120;i++) {
+    const x=50+rnd(i+122)*2100,y=60+rnd(i+351)*1580;
+    if(!inTown(x,y)) flowers.push({x,y,c:i%4,seed:i});
+  }
+  for(let i=0;i<25;i++) {
+    const x=1690+rnd(i+19)*130,y=570+rnd(i+73)*580;
+    wildlife.push({x,y,vx:0,vy:0,kind:i%3,seed:i});
+  }
+  for(let i=0;i<30;i++) {
+    const x=65+rnd(i+700)*2050,y=60+rnd(i+900)*1580;
+    if(inTown(x,y) || x>1650 && y>550 && y<1190) continue;
+    if(i%3===0) resources.push({x,y,type:"berry",label:"wild berry bush",amount:2});
+    else if(i%3===1) resources.push({x,y,type:"herb",label:"medicinal herbs",amount:1});
+  }
+  resources.push({x:355,y:340,type:"wood",label:"fallen oak branches",amount:3},{x:1780,y:1330,type:"stone",label:"loose river stones",amount:2});
+  function inTown(x,y){ return x>650&&x<1550&&y>430&&y<1160; }
+  function resize() {
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    view.w=canvas.clientWidth;view.h=canvas.clientHeight;view.scale=dpr;
+    canvas.width=Math.round(view.w*dpr);canvas.height=Math.round(view.h*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener("resize",resize); resize();
+  function toast(text) {
+    const el=document.getElementById("toast");el.textContent=text;el.classList.add("show");
+    toastTimer=3.7;
+  }
+  function updateHud() {
+    document.getElementById("health-fill").style.width=Math.max(0,player.health)+"%";
+    document.getElementById("hunger-fill").style.width=Math.max(0,player.hunger)+"%";
+    const hour=Math.floor(gameTime/60)%24, mins=Math.floor(gameTime%60);
+    const label=hour<5?"Night":hour<11?"Morning":hour<16?"Afternoon":hour<20?"Evening":"Night";
+    document.getElementById("time-chip").innerHTML=label+"<small>Day "+day+" · "+String(hour).padStart(2,"0")+":"+String(mins).padStart(2,"0")+"</small>";
+    document.getElementById("coin-count").textContent=bag.crowns+" crowns";
+    document.getElementById("inventory").innerHTML=Object.entries({Berries:bag.berries,Herbs:bag.herbs,Wood:bag.wood,Stone:bag.stone,Fish:bag.fish,"Hot meals":bag.meals})
+      .filter(([,n])=>n>0).map(([name,n])=>`<div class="item"><span>${name}</span><span>× ${n}</span></div>`).join("")||'<div class="item"><span>Nothing yet</span><span>—</span></div>';
+  }
+  function rounded(x,y,w,h,r,fill,stroke) {
+    ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.stroke();}
+  }
+  function drawGround() {
+    ctx.fillStyle="#526b3e";ctx.fillRect(0,0,W,H);
+    for(let i=0;i<900;i++) {
+      const x=rnd(i+971)*W,y=rnd(i+1301)*H;
+      ctx.fillStyle=i%4===0?"#78904d33":"#172b1b1b";ctx.fillRect(x,y,1+rnd(i+41)*3,1);
+    }
+    // Broad river and its softly layered banks.
+    ctx.beginPath();ctx.moveTo(1638,0);ctx.bezierCurveTo(1550,270,1815,400,1680,650);ctx.bezierCurveTo(1560,890,1805,1080,1665,1310);ctx.bezierCurveTo(1590,1450,1660,1570,1610,1700);ctx.lineTo(1810,1700);ctx.bezierCurveTo(1850,1480,1730,1380,1810,1210);ctx.bezierCurveTo(1940,950,1700,800,1840,590);ctx.bezierCurveTo(1990,360,1720,210,1820,0);ctx.closePath();
+    ctx.fillStyle="#77946e";ctx.fill();
+    ctx.beginPath();ctx.moveTo(1665,0);ctx.bezierCurveTo(1575,260,1840,420,1708,650);ctx.bezierCurveTo(1588,890,1836,1085,1695,1310);ctx.bezierCurveTo(1620,1450,1695,1570,1640,1700);ctx.lineTo(1770,1700);ctx.bezierCurveTo(1810,1490,1690,1380,1770,1210);ctx.bezierCurveTo(1900,950,1660,800,1800,590);ctx.bezierCurveTo(1950,360,1680,210,1780,0);ctx.closePath();
+    ctx.fillStyle="#47747a";ctx.fill();
+    ctx.strokeStyle="#a5c5a344";ctx.lineWidth=4;
+    for(let y=70;y<H;y+=95){ctx.beginPath();ctx.moveTo(1672+Math.sin(y)*22,y);ctx.quadraticCurveTo(1720,y-8,1764+Math.cos(y)*17,y+2);ctx.stroke();}
+    // Worn earth roads.
+    for(const [x1,y1,x2,y2,width] of paths){
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width+12;ctx.lineCap="round";ctx.strokeStyle="#3c4230";ctx.stroke();
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineWidth=width;ctx.lineCap="round";ctx.strokeStyle="#a58a61";ctx.stroke();
+      ctx.setLineDash([3,8]);ctx.lineWidth=1;ctx.strokeStyle="#d4bb8955";ctx.stroke();ctx.setLineDash([]);
+    }
+    // Farm plots beyond the west wall.
+    for(let i=0;i<3;i++){
+      const x=250+i*132,y=630+i%2*180;
+      ctx.fillStyle="#776b43";ctx.fillRect(x,y,104,144);
+      for(let j=0;j<8;j++){
+        ctx.beginPath();ctx.moveTo(x+8,y+12+j*16);ctx.lineTo(x+96,y+12+j*16);ctx.strokeStyle="#bd9b58";ctx.lineWidth=2;ctx.stroke();
+        for(let k=0;k<6;k++){ctx.fillStyle=k%2?"#8eaa4f":"#b9a456";ctx.fillRect(x+12+k*14,y+7+j*16,3,7);}
+      }
+    }
+    // Stone boundary wall with four clear openings.
+    ctx.fillStyle="#242d28";ctx.fillRect(wall.x,wall.y,wall.w,wall.h);
+    ctx.fillStyle="#777d70";ctx.fillRect(wall.x+4,wall.y+4,wall.w-8,wall.h-8);
+    ctx.fillStyle="#555e54";ctx.fillRect(wall.x+wall.t,wall.y+wall.t,wall.w-2*wall.t,wall.h-2*wall.t);
+    // Open courtyard surface.
+    ctx.fillStyle="#8a7858";ctx.fillRect(wall.x+wall.t,wall.y+wall.t,wall.w-2*wall.t,wall.h-2*wall.t);
+    for(let i=0;i<360;i++){const x=wall.x+42+rnd(i+1701)*716,y=wall.y+42+rnd(i+1801)*566;ctx.fillStyle="#f5d89d18";ctx.fillRect(x,y,2,1);}
+    ctx.fillStyle="#3a4439";ctx.fillRect(wall.x,wall.y,wall.w,wall.t);
+    ctx.fillRect(wall.x,wall.y+wall.h-wall.t,wall.w,wall.t);
+    ctx.fillRect(wall.x,wall.y,wall.t,wall.h);
+    ctx.fillRect(wall.x+wall.w-wall.t,wall.y,wall.t,wall.h);
+    for(let x=wall.x+8;x<wall.x+wall.w-8;x+=28){
+      if(x<1097||x>1205){ctx.fillStyle="#909589";ctx.fillRect(x,wall.y-7,18,12);ctx.fillRect(x,wall.y+wall.h-5,18,12);}
+    }
+    for(let y=wall.y+8;y<wall.y+wall.h-8;y+=28){
+      if(y<786||y>891){ctx.fillStyle="#909589";ctx.fillRect(wall.x-7,y,12,18);ctx.fillRect(wall.x+wall.w-5,y,12,18);}
+    }
+    // Gates, arches, and approach stones.
+    for(const g of gates){
+      ctx.fillStyle="#343c35";
+      if(g.dir==="north"||g.dir==="south"){
+        const yy=g.dir==="north"?wall.y-4:wall.y+wall.h-22;
+        ctx.fillRect(g.x,yy,g.w,36);ctx.fillStyle="#62695f";ctx.fillRect(g.x+7,yy,g.w-14,29);
+        ctx.fillStyle="#8b826c";for(let k=0;k<5;k++)ctx.fillRect(g.x+13+k*17,yy+22,13,7);
+        ctx.fillStyle="#4a3e2d";ctx.fillRect(g.x+25,yy+14,g.w-50,22);
+      }else{
+        const xx=g.dir==="west"?wall.x-5:wall.x+wall.w-29;
+        ctx.fillRect(xx,g.y,38,g.h);ctx.fillStyle="#62695f";ctx.fillRect(xx,g.y+8,31,g.h-16);
+        ctx.fillStyle="#8b826c";for(let k=0;k<5;k++)ctx.fillRect(xx+21,g.y+12+k*17,8,13);
+        ctx.fillStyle="#4a3e2d";ctx.fillRect(xx+14,g.y+25,22,g.h-50);
+      }
+    }
+  }
+  function drawTree(t) {
+    ctx.fillStyle="#243a2a66";ctx.beginPath();ctx.ellipse(t.x+5,t.y+9,t.r*1.05,t.r*.48,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#57432c";ctx.fillRect(t.x-4,t.y-3,8,20);
+    const colors=["#315735","#3c6738","#55723d","#2b4d35","#6f7943"];
+    ctx.fillStyle=colors[t.kind];ctx.beginPath();ctx.arc(t.x,t.y-9,t.r,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#94a15b55";ctx.beginPath();ctx.arc(t.x-t.r*.28,t.y-t.r*.45,t.r*.46,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#263f2a";ctx.beginPath();ctx.arc(t.x+t.r*.48,t.y-t.r*.02,t.r*.48,0,Math.PI*2);ctx.fill();
+    if(t.kind===1||t.kind===3){ctx.fillStyle="#e1a3a0";ctx.beginPath();ctx.arc(t.x-5,t.y-13,2,0,Math.PI*2);ctx.arc(t.x+5,t.y-8,2,0,Math.PI*2);ctx.fill();}
+  }
+  function drawHouse(h) {
+    const {x,y,w,h:hh,roof,name,type}=h;
+    ctx.fillStyle="#1d291f77";ctx.fillRect(x+8,y+13,w,hh);
+    ctx.fillStyle="#b6a982";ctx.fillRect(x+4,y+12,w-8,hh-7);
+    ctx.fillStyle="#dac9a4";ctx.fillRect(x+10,y+17,w-20,hh-19);
+    // Timber frame and limewashed panels.
+    ctx.fillStyle="#594734";ctx.fillRect(x+5,y+11,w-10,8);ctx.fillRect(x+8,y+14,8,hh-9);ctx.fillRect(x+w-16,y+14,8,hh-9);
+    ctx.fillRect(x+w*.48,y+13,5,hh-9);ctx.fillRect(x+9,y+hh*.53,w-18,5);
+    // Roof planes and shingle rows.
+    ctx.beginPath();ctx.moveTo(x-7,y+16);ctx.lineTo(x+w*.5,y-25);ctx.lineTo(x+w+8,y+16);ctx.closePath();ctx.fillStyle=roof;ctx.fill();
+    ctx.strokeStyle="#f1d59c48";ctx.lineWidth=1;
+    for(let r=1;r<5;r++){
+      const yy=y-20+r*7;ctx.beginPath();ctx.moveTo(x+5+r*2,yy);ctx.lineTo(x+w-5-r*2,yy);ctx.stroke();
+    }
+    ctx.fillStyle="#76583d";ctx.fillRect(h.door.x-9,y+hh-28,18,28);ctx.fillStyle="#deb765";ctx.beginPath();ctx.arc(h.door.x+5,y+hh-14,1.8,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#8fbbaf";ctx.fillRect(x+22,y+35,17,18);ctx.fillRect(x+w-39,y+35,17,18);
+    ctx.strokeStyle="#5e503b";ctx.lineWidth=2;ctx.strokeRect(x+22,y+35,17,18);ctx.strokeRect(x+w-39,y+35,17,18);
+    ctx.beginPath();ctx.moveTo(x+30.5,y+35);ctx.lineTo(x+30.5,y+53);ctx.moveTo(x+22,y+44);ctx.lineTo(x+39,y+44);ctx.moveTo(x+w-30.5,y+35);ctx.lineTo(x+w-30.5,y+53);ctx.stroke();
+    // Small signboard, readable when nearby.
+    ctx.fillStyle="#583d2b";ctx.fillRect(x+w-23,y+65,26,17);
+    ctx.fillStyle="#e0c58f";ctx.font="8px Georgia";ctx.textAlign="center";ctx.fillText(type.slice(0,10),x+w-10,y+76);
+    if(dist(player.x,player.y,h.door.x,h.door.y)<125&&!player.inside){
+      ctx.fillStyle="#f3d994";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(name,x+w/2,y-31);
+      ctx.fillStyle="#19241d";rounded(x+w/2-48,y-25,96,19,6,"#1e2b20dd","#c6ab6e88");
+      ctx.fillStyle="#f1dfb8";ctx.font="10px system-ui";ctx.fillText("E · enter",x+w/2,y-12);
+    }
+  }
+  function drawResource(r) {
+    if(r.type==="berry"){
+      ctx.fillStyle="#28482a";ctx.beginPath();ctx.arc(r.x,r.y,13,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<6;i++){ctx.fillStyle=i%2?"#b5505d":"#dc7680";ctx.beginPath();ctx.arc(r.x-8+i%3*8,r.y-4+Math.floor(i/3)*8,3.2,0,Math.PI*2);ctx.fill();}
+    }else if(r.type==="herb"){
+      for(let i=-1;i<=1;i++){ctx.strokeStyle="#a1b66c";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(r.x,r.y+8);ctx.lineTo(r.x+i*6,r.y-8);ctx.stroke();ctx.fillStyle="#8ea85b";ctx.beginPath();ctx.ellipse(r.x+i*6-3,r.y-3,5,2,-.4,0,Math.PI*2);ctx.fill();}
+      ctx.fillStyle="#ead995";ctx.beginPath();ctx.arc(r.x,r.y-10,2,0,Math.PI*2);ctx.fill();
+    }else{
+      ctx.fillStyle=r.type==="wood"?"#6a4e32":"#7d8174";ctx.beginPath();ctx.ellipse(r.x,r.y,16,7,-.3,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=r.type==="wood"?"#c39458":"#b7b9a7";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(r.x-10,r.y);ctx.lineTo(r.x+10,r.y-2);ctx.stroke();
+    }
+  }
+  function drawVillager(v,idx) {
+    const bob=Math.sin(elapsed*3+idx)*1.5;
+    ctx.fillStyle="#19241c66";ctx.beginPath();ctx.ellipse(v.x,v.y+7,10,5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=["#8a4d3e","#465a69","#68804e","#a87745","#825974","#546b54","#4b777a","#9a7849"][idx];
+    ctx.beginPath();ctx.ellipse(v.x,v.y-2+bob,7,10,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#dfbd91";ctx.beginPath();ctx.arc(v.x,v.y-12+bob,5.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#55402e";ctx.beginPath();ctx.arc(v.x,v.y-14+bob,5,Math.PI,Math.PI*2);ctx.fill();
+    if(dist(player.x,player.y,v.x,v.y)<78){
+      ctx.fillStyle="#f4e3bf";ctx.font="10px system-ui";ctx.textAlign="center";ctx.fillText(v.name,v.x,v.y-24);
+      ctx.fillStyle="#ddb966";ctx.font="12px system-ui";ctx.fillText("…",v.x,v.y-31);
+    }
+  }
+  function drawWildlife(a) {
+    if(a.kind===0){
+      ctx.fillStyle="#39392d";ctx.beginPath();ctx.ellipse(a.x,a.y,12,7,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#9f9a7a";ctx.beginPath();ctx.arc(a.x+10,a.y-3,4,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#39392d";ctx.beginPath();ctx.moveTo(a.x+10,a.y-5);ctx.lineTo(a.x+8,a.y-12);ctx.lineTo(a.x+13,a.y-6);ctx.fill();
+    }else if(a.kind===1){
+      ctx.fillStyle="#9b654a";ctx.beginPath();ctx.ellipse(a.x,a.y,9,5,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#dab695";ctx.beginPath();ctx.arc(a.x+8,a.y-2,4,0,Math.PI*2);ctx.fill();
+    }else{
+      ctx.fillStyle="#d9c694";ctx.beginPath();ctx.ellipse(a.x,a.y,8,6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(a.x+7,a.y-4,4,0,Math.PI*2);ctx.fill();ctx.fillStyle="#dfc18d";ctx.beginPath();ctx.arc(a.x+9,a.y-4,1,0,Math.PI*2);ctx.fill();
+    }
+  }
+  function drawInterior() {
+    const h=player.inside;
+    ctx.fillStyle="#332d26";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#806849";ctx.fillRect(130,100,1940,1500);
+    for(let i=0;i<25;i++){ctx.strokeStyle="#5c4935";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(150+i*78,100);ctx.lineTo(150+i*78,1600);ctx.stroke();}
+    ctx.fillStyle="#d7bb83";ctx.fillRect(130,100,1940,50);ctx.fillStyle="#433729";ctx.fillRect(160,170,1880,5);
+    // Outer walls and windows.
+    ctx.fillStyle="#e0d2b2";ctx.fillRect(130,100,1940,22);ctx.fillRect(130,100,22,1500);ctx.fillRect(2048,100,22,1500);ctx.fillRect(130,1578,850,22);ctx.fillRect(1220,1578,850,22);
+    ctx.fillStyle="#5c422c";ctx.fillRect(980,1570,240,30);
+    for(let i=0;i<4;i++){ctx.fillStyle="#9fc3b2";ctx.fillRect(390+i*420,100,62,70);ctx.strokeStyle="#604833";ctx.lineWidth=7;ctx.strokeRect(390+i*420,100,62,70);ctx.beginPath();ctx.moveTo(421+i*420,100);ctx.lineTo(421+i*420,170);ctx.stroke();}
+    // Interior fixtures adapt to each trade and have visible detail.
+    if(h.type==="inn"||h.type==="bakery"||h.type==="chandler"){
+      for(let i=0;i<3;i++){const x=420+i*530;ctx.fillStyle="#593b28";ctx.fillRect(x,340,330,105);ctx.fillStyle="#bc8d57";ctx.fillRect(x+8,330,314,17);ctx.fillStyle="#765438";ctx.fillRect(x+35,445,20,100);ctx.fillRect(x+275,445,20,100);}
+      if(h.type==="bakery"){ctx.fillStyle="#4c4034";ctx.beginPath();ctx.arc(1460,330,140,Math.PI,Math.PI*2);ctx.fill();ctx.fillStyle="#ab6e45";ctx.fillRect(1320,330,280,130);ctx.fillStyle="#e0a154";ctx.beginPath();ctx.arc(1460,330,36,0,Math.PI*2);ctx.fill();}
+    }else if(h.type==="smithy"){
+      ctx.fillStyle="#514b43";ctx.fillRect(350,760,450,260);ctx.fillStyle="#d87d46";ctx.beginPath();ctx.arc(575,865,78,0,Math.PI*2);ctx.fill();ctx.fillStyle="#e5a056";ctx.beginPath();ctx.arc(575,865,38,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="#383c3b";ctx.fillRect(1250,520,280,210);ctx.fillStyle="#a5a18e";ctx.fillRect(1300,580,175,40);ctx.fillRect(1365,615,45,190);
+    }else if(h.type==="chapel"){
+      ctx.fillStyle="#c7b995";ctx.fillRect(790,220,620,1070);ctx.fillStyle="#886e49";ctx.fillRect(1010,350,180,850);ctx.fillStyle="#e5d7b4";ctx.fillRect(850,510,500,35);ctx.fillRect(850,750,500,35);ctx.fillRect(850,990,500,35);
+      ctx.fillStyle="#b99b61";ctx.fillRect(1068,280,103,130);ctx.fillStyle="#e5d595";ctx.beginPath();ctx.arc(1119,338,25,0,Math.PI*2);ctx.fill();
+    }else if(h.type==="farmhouse"){
+      ctx.fillStyle="#564333";ctx.fillRect(1330,260,460,310);ctx.fillStyle="#9b7142";ctx.fillRect(1360,300,400,30);ctx.fillRect(1360,350,400,30);ctx.fillRect(1360,400,400,30);ctx.fillStyle="#526749";ctx.fillRect(410,350,480,250);ctx.fillStyle="#e2c888";ctx.fillRect(430,330,440,20);
+    }else{
+      ctx.fillStyle="#644c34";ctx.fillRect(390,330,440,250);ctx.fillRect(1420,330,430,250);ctx.fillStyle="#b7965f";ctx.fillRect(410,325,400,20);ctx.fillRect(1440,325,390,20);
+      for(let i=0;i<8;i++){ctx.fillStyle="#d6c399";ctx.fillRect(435+i*45,385,29,100);ctx.fillStyle="#72947a";ctx.fillRect(435+i*45,403,29,48);}
+    }
+    // A generous warm pool of firelight in the room.
+    const grad=ctx.createRadialGradient(1110,800,30,1110,800,540);grad.addColorStop(0,"#ecad4b25");grad.addColorStop(1,"#e8aa3d00");ctx.fillStyle=grad;ctx.fillRect(300,200,1600,1300);
+    ctx.fillStyle="#f2e3c3";ctx.textAlign="center";ctx.font="32px Georgia";ctx.fillText(h.name,1100,215);
+    ctx.font="15px system-ui";ctx.fillStyle="#d8c8a9";ctx.fillText("A lived-in room, warm with the day's work.",1100,250);
+    ctx.fillStyle="#765233";ctx.fillRect(1070,1540,60,55);ctx.fillStyle="#f1d48d";ctx.font="13px system-ui";ctx.fillText("E · leave",1100,1520);
+    // Interior player.
+    ctx.fillStyle="#17241c88";ctx.beginPath();ctx.ellipse(1100,1170,14,7,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#7f5546";ctx.beginPath();ctx.ellipse(1100,1154,11,16,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#dfbd91";ctx.beginPath();ctx.arc(1100,1137,8,0,Math.PI*2);ctx.fill();ctx.fillStyle="#4d3628";ctx.beginPath();ctx.arc(1100,1133,8,Math.PI,Math.PI*2);ctx.fill();
+  }
+  function drawPlayer() {
+    if(player.inside)return;
+    const bob=player.moving?Math.sin(elapsed*12)*2:0;
+    ctx.fillStyle="#1a271b88";ctx.beginPath();ctx.ellipse(player.x,player.y+9,13,6,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#715342";ctx.beginPath();ctx.ellipse(player.x,player.y-1+bob,10,14,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#b6814b";ctx.beginPath();ctx.ellipse(player.x,player.y-5+bob,8,10,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#d9b791";ctx.beginPath();ctx.arc(player.x,player.y-17+bob,7,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#493427";ctx.beginPath();ctx.arc(player.x,player.y-20+bob,7,Math.PI,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#f0dfbb";ctx.font="10px system-ui";ctx.textAlign="center";ctx.fillText("You",player.x,player.y-31+bob);
+  }
+  function draw() {
+    ctx.clearRect(0,0,view.w,view.h);
+    if(player.inside){
+      ctx.save();ctx.scale(view.w/W,view.h/H);drawInterior();ctx.restore();return;
+    }
+    const scale=Math.min(view.w/760,view.h/520,1.08);
+    const worldW=view.w/scale,worldH=view.h/scale;
+    view.x=Math.max(0,Math.min(W-worldW,player.x-worldW/2));view.y=Math.max(0,Math.min(H-worldH,player.y-worldH/2));
+    ctx.save();ctx.scale(scale,scale);ctx.translate(-view.x,-view.y);
+    drawGround();
+    for(const t of trees)drawTree(t);
+    for(const r of resources)drawResource(r);
+    for(const r of rocks)drawResource({x:r.x,y:r.y,type:"stone"});
+    for(const f of flowers){ctx.fillStyle=["#e8d59a","#d88f91","#bbc879","#f4e8cf"][f.c];ctx.beginPath();ctx.arc(f.x,f.y,1.8,0,Math.PI*2);ctx.fill();}
+    for(const a of wildlife)drawWildlife(a);
+    for(const h of houses)drawHouse(h);
+    // Shared well and market stall give the square a lived-in center.
+    ctx.fillStyle="#62513c";ctx.beginPath();ctx.ellipse(1100,810,38,30,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#b0a182";ctx.beginPath();ctx.ellipse(1100,808,30,23,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#4b7773";ctx.beginPath();ctx.ellipse(1100,807,18,12,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#61482f";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(1070,783);ctx.lineTo(1070,750);ctx.lineTo(1130,750);ctx.lineTo(1130,783);ctx.stroke();
+    ctx.fillStyle="#965f3b";ctx.fillRect(1370,810,85,40);ctx.fillStyle="#c18d54";ctx.fillRect(1364,800,98,12);ctx.fillStyle="#daa45c";ctx.fillRect(1381,785,18,15);ctx.fillRect(1408,784,20,16);ctx.fillRect(1436,789,13,11);
+    for(let i=0;i<villagers.length;i++)drawVillager(villagers[i],i);
+    drawPlayer();
+    // Soft dusk and night ambience.
+    const hour=Math.floor(gameTime/60)%24;
+    if(hour>=19||hour<5){const alpha=hour>=19?Math.min(.48,(hour-18)*.08):Math.max(.16,.48-(hour+5)*.064);ctx.fillStyle=`rgba(16,26,46,${alpha})`;ctx.fillRect(view.x,view.y,worldW,worldH);}
+    ctx.restore();
+  }
+  function distanceTo(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+  function dist(x,y,a,b){return Math.hypot(x-a,y-b);}
+  function nearest() {
+    let best=null,bd=Infinity;
+    for(const h of houses){const d=dist(player.x,player.y,h.door.x,h.door.y);if(d<55&&d<bd){best={kind:"house",target:h};bd=d;}}
+    for(const v of villagers){const d=dist(player.x,player.y,v.x,v.y);if(d<46&&d<bd){best={kind:"villager",target:v};bd=d;}}
+    for(const r of resources){const d=dist(player.x,player.y,r.x,r.y);if(d<48&&d<bd){best={kind:"resource",target:r};bd=d;}}
+    const fire=houses.find(h=>h.type==="inn"||h.type==="bakery");
+    if(fire){const d=dist(player.x,player.y,fire.x+fire.w/2,fire.y+fire.h/2);if(d<85&&d<bd){best={kind:"hearth",target:fire};}}
+    return best;
+  }
+  function interact() {
+    if(!started)return;
+    if(player.inside){
+      player.inside=null;player.x=player.lastX;player.y=player.lastY+35;toast("You step back into the fresh air.");return;
+    }
+    const n=nearest();
+    if(!n){toast("The breeze stirs the grass. Nothing close by to tend to.");return;}
+    if(n.kind==="house"){
+      player.lastX=player.x;player.lastY=player.y;player.inside=n.target;toast(`You enter ${n.target.name}.`);return;
+    }
+    if(n.kind==="villager"){
+      const v=n.target;
+      let extra="";
+      if(v.job==="baker"&&bag.crowns>0){extra=" You buy a warm loaf for one crown.";bag.crowns--;bag.meals++;}
+      else if(v.job==="fisher"&&bag.crowns>0){extra=" Nell presses a fresh trout into your hands for one crown.";bag.crowns--;bag.fish++;}
+      toast(`${v.name}, ${v.job}: “${v.line}”${extra}`);updateHud();return;
+    }
+    if(n.kind==="resource"){
+      const r=n.target;
+      if(r.type==="berry")bag.berries+=r.amount;
+      if(r.type==="herb")bag.herbs+=r.amount;
+      if(r.type==="wood")bag.wood+=r.amount;
+      if(r.type==="stone")bag.stone+=r.amount;
+      const names={berry:"wild berries",herb:"medicinal herbs",wood:"dry branches",stone:"river stones"};
+      toast(`Gathered ${r.amount} ${names[r.type]}.`);resources.splice(resources.indexOf(r),1);updateHud();return;
+    }
+  }
+  function eat() {
+    if(bag.meals>0){bag.meals--;player.hunger=Math.min(100,player.hunger+48);player.health=Math.min(100,player.health+8);toast("A hot meal restores your strength.");}
+    else if(bag.berries>0){bag.berries--;player.hunger=Math.min(100,player.hunger+18);toast("You eat a handful of sweet berries.");}
+    else{toast("Your satchel has no food. Try the town baker or forage outside.");}
+    updateHud();
+  }
+  function cook() {
+    const n=nearest();
+    if(!n||!(n.kind==="hearth"||n.kind==="house"&&["inn","bakery","farmhouse"].includes(n.target.type))){toast("Find a hearth in the inn or bakery to cook.");return;}
+    if(bag.berries+bag.fish<2){toast("A meal needs two berries or fish. Gather food by the river or forest.");return;}
+    if(bag.fish>0)bag.fish--;else bag.berries-=2;
+    bag.meals++;toast("You cook a hearty meal over the glowing hearth.");updateHud();
+  }
+  function sleep() {
+    if(player.inside){gameTime=6*60;day++;player.hunger=Math.max(0,player.hunger-8);player.health=Math.min(100,player.health+30);toast("You wake rested. A new day begins.");updateHud();}
+    else toast("Find a bed inside a home before settling in for the night.");
+  }
+  function update(dt) {
+    elapsed+=dt;interactionCooldown=Math.max(0,interactionCooldown-dt);
+    if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)document.getElementById("toast").classList.remove("show");}
+    if(!started)return;
+    gameTime+=dt*2.7;
+    if(gameTime>=1440){gameTime-=1440;day++;toast("A new day dawns over Hollowmere.");}
+    player.hunger=Math.max(0,player.hunger-dt*.17);
+    if(player.hunger<=0)player.health=Math.max(0,player.health-dt*.5);
+    if(player.health<=0){player.health=50;player.hunger=35;player.x=1100;player.y=845;toast("The town healer tends you. Take care of your strength.");}
+    if(!player.inside){
+      let dx=0,dy=0;
+      if(keys.has("arrowleft")||keys.has("a"))dx--;
+      if(keys.has("arrowright")||keys.has("d"))dx++;
+      if(keys.has("arrowup")||keys.has("w"))dy--;
+      if(keys.has("arrowdown")||keys.has("s"))dy++;
+      player.moving=dx!==0||dy!==0;
+      if(player.moving){
+        const len=Math.hypot(dx,dy);dx/=len;dy/=len;
+        const nx=Math.max(24,Math.min(W-24,player.x+dx*player.speed*dt));
+        const ny=Math.max(24,Math.min(H-24,player.y+dy*player.speed*dt));
+        // The enclosing wall is solid except at the four gate openings.
+        const inWall=(x,y)=>x>wall.x&&x<wall.x+wall.w&&y>wall.y&&y<wall.y+wall.h;
+        const gatePass=(x,y)=>Math.abs(x-1152)<58&&y>wall.y-25&&y<wall.y+wall.h+25 ||
+          Math.abs(y-838)<58&&x>wall.x-25&&x<wall.x+wall.w+25;
+        if(!inWall(nx,ny)||gatePass(nx,ny)){player.x=nx;player.y=ny;}
+        player.facing=Math.abs(dx)>Math.abs(dy)?(dx<0?"left":"right"):(dy<0?"up":"down");
+      }
+      for(let i=0;i<villagers.length;i++){
+        const v=villagers[i],phase=elapsed*.18+i*2.2;
+        const h=houses[v.home];
+        const cx=h.x+h.w/2,cy=h.y+h.h+34;
+        const destX=cx+Math.sin(phase)*46,destY=cy+Math.cos(phase*.8)*32;
+        const dd=dist(v.x,v.y,destX,destY);
+        if(dd>4){v.x+=(destX-v.x)/dd*v.speed*dt;v.y+=(destY-v.y)/dd*v.speed*dt;}
+        // Keep villagers within the protected town and away from the river.
+        v.x=Math.max(720,Math.min(1470,v.x));v.y=Math.max(520,Math.min(1095,v.y));
+      }
+      for(const a of wildlife){
+        a.vx+=(rnd(Math.floor(elapsed*2)+a.seed*23)-.5)*22*dt;a.vy+=(rnd(Math.floor(elapsed*2)+a.seed*29)-.5)*22*dt;
+        const mag=Math.hypot(a.vx,a.vy);if(mag>16){a.vx*=16/mag;a.vy*=16/mag;}
+        if(dist(a.x,a.y,player.x,player.y)<100){a.vx+=(a.x-player.x)*dt*.6;a.vy+=(a.y-player.y)*dt*.6;}
+        a.x+=a.vx*dt;a.y+=a.vy*dt;
+      }
+    }
+    if(Math.floor(elapsed)%2===0)updateHud();
+  }
+  function frame(now) {
+    const dt=Math.min(.04,(now-lastFrame)/1000);lastFrame=now;update(dt);draw();requestAnimationFrame(frame);
+  }
+  function handleKey(e,down) {
+    const k=e.key.toLowerCase();
+    if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
+    if(down){keys.add(k);if(k==="e"&&interactionCooldown<=0){interactionCooldown=.35;interact();}
+      if(k==="f"&&interactionCooldown<=0){interactionCooldown=.35;eat();}
+      if(k==="c"&&interactionCooldown<=0){interactionCooldown=.35;cook();}
+      if(k===" "&&interactionCooldown<=0){interactionCooldown=.35;sleep();}}
+    else keys.delete(k);
+  }
+  document.addEventListener("keydown",e=>handleKey(e,true));
+  document.addEventListener("keyup",e=>handleKey(e,false));
+  document.getElementById("begin-button").addEventListener("click",()=>{started=true;document.getElementById("start-screen").classList.add("hidden");toast("Welcome to Hollowmere. The town gates are open.");});
+  document.getElementById("interact-button").addEventListener("click",interact);
+  document.getElementById("eat-button").addEventListener("click",eat);
+  document.getElementById("cook-button").addEventListener("click",cook);
+  document.querySelectorAll(".pad-btn").forEach(button=>{
+    const key=button.dataset.key.toLowerCase();
+    const release=()=>{keys.delete(key);button.classList.remove("pressed");};
+    button.addEventListener("pointerdown",e=>{e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(key);button.classList.add("pressed");});
+    button.addEventListener("pointerup",release);button.addEventListener("pointercancel",release);button.addEventListener("lostpointercapture",release);
+  });
+  let touchStart=null;
+  canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")touchStart={x:e.clientX,y:e.clientY};});
+  canvas.addEventListener("pointerup",e=>{
+    if(e.pointerType==="touch"&&touchStart){
+      const dx=e.clientX-touchStart.x,dy=e.clientY-touchStart.y;
+      if(Math.hypot(dx,dy)>32){const key=Math.abs(dx)>Math.abs(dy)?(dx>0?"d":"a"):(dy>0?"s":"w");keys.add(key);setTimeout(()=>keys.delete(key),190);}
+      touchStart=null;
+    }
+  });
+  updateHud();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
